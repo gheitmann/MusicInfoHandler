@@ -7,7 +7,7 @@ AnyCPU, so the same DLL runs in both clients.
 
 ## Installation
 
-Ready-made package: `dist/MusicInfoHandler.mpe1` - install it from MediaPortal Configuration via
+Ready-made package: `dist/MusicInfoHandler-2.0.0.5.mpe1` - install it from MediaPortal Configuration via
 *Extensions -> File -> Install package*.
 
 ## Building
@@ -28,3 +28,8 @@ msbuild musicinfohandler/branches/thumbs/MusicInfoHandler/MusicInfoHandler.cspro
 * package passes release preflight and portable client smoke test
 
 Origin and licence: see `NOTICE.md`.
+
+## Skins
+
+The package ships only the plugin payload and no `%Skin%` files. The maintained
+MediaPortal 1.39 skins carry this plugin's layouts and media.
