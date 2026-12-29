@@ -107,11 +107,10 @@ namespace MusicInfoHandler
 
     /// <summary>
     /// This is the artist thread.
-    /// Loops over all artists which do not already have artist info and attempts to get it
+    /// Loops over all artists which do not already have artist info and attempts to get it from MusicBrainz
     /// </summary>
     private void ProcessArtists()
     {
-      var scraper = new AllmusicSiteScraper();
       foreach (var strArtist in _artistResults.Rows.Select(row => row.fields[0]).Where(strArtist => !string.IsNullOrEmpty(strArtist.Trim())).Where(strArtist => strArtist.ToLower() != "unknown" && strArtist.ToLower() != "various" && strArtist.ToLower() != "various artists"))
       {
         var strCleanArtist = strArtist;
@@ -121,44 +120,37 @@ namespace MusicInfoHandler
           strCleanArtist = UndoArtistPrefix(strArtist);
         }
 
-        var artistInfo = new MusicArtistInfo();
-        List<AllMusicArtistMatch> artists;
-        if (scraper.GetArtists(strCleanArtist, out artists))
+        bool ambiguous;
+        var artistMatch = MusicBrainzGrabber.ResolveArtist(strCleanArtist, out ambiguous);
+        if (artistMatch == null)
         {
-          if (artists.Count == 1)
-          {
-            var selectedMatch = artists[0];
-            string strHtml;
-            if (scraper.GetArtistHtml(selectedMatch, out strHtml))
-            {
-              if (artistInfo.Parse(strHtml))
-              {
-                var ai = artistInfo.Get();
-                // because we are cleansing artist name during search it might no longer reflect the original
-                // one tagged against tracks.   Reset this
-                ai.Artist = strArtist;
-                MusicDatabase.Instance.AddArtistInfo(ai);
-                Log.Debug("Added ArtistInfo for: {0}", strArtist);
-              }
-            }
-          }
+          Log.Debug("MusicInfoHandler: no unique MusicBrainz artist for '{0}'{1}", strCleanArtist, ambiguous ? " (ambiguous)" : string.Empty);
+          Thread.Sleep(250);
+          continue;
         }
 
+        var ai = MusicBrainzGrabber.GetArtistInfo(artistMatch.Id);
+        if (ai != null)
+        {
+          // because we are cleansing artist name during search it might no longer reflect the original
+          // one tagged against tracks.   Reset this
+          ai.Artist = strArtist;
+          MusicDatabase.Instance.AddArtistInfo(ai);
+          Log.Debug("Added ArtistInfo for: {0} (MusicBrainz {1})", strArtist, artistMatch.Id);
+        }
         Thread.Sleep(250);
       }
-      Log.Info("Lookups complete");
+      Log.Info("MusicInfoHandler: artist lookups complete");
     }
 
     /// <summary>
     /// This is the album thread.
-    /// Loops over all albums which do not already have album info and attempts to get it
+    /// Loops over all albums which do not already have album info and attempts to get it from MusicBrainz
     /// </summary>
     private void ProcessAlbums()
     {
-      IList<string> missingAlbums = new List<string>();
       foreach (var row in _albumResults.Rows)
       {
-        var albumInfo = new MusicAlbumInfo();
         var strAlbum = row.fields[0].Trim();
         var strAlbumArtist = row.fields[1].Trim();
         var strCleanAlbumArtist = strAlbumArtist;
@@ -180,34 +172,47 @@ namespace MusicInfoHandler
 
         Log.Debug("Processing Album: {0} - {1}", strAlbumArtist, strAlbum);
 
-        var scraper = new AllmusicSiteScraper();
-        List<AllMusicArtistMatch> artists;
-
-        if (scraper.GetArtists(strCleanAlbumArtist, out artists))
+        bool ambiguous;
+        var artistMatch = MusicBrainzGrabber.ResolveArtist(strCleanAlbumArtist, out ambiguous);
+        if (artistMatch == null)
         {
-          if (artists.Count == 1)
-          {
-            var selectedMatch = artists[0];
-            string strAlbumHtml;
-            if (scraper.GetAlbumHtml(strAlbum, selectedMatch.ArtistUrl, out strAlbumHtml))
-            {
-              if (albumInfo.Parse(strAlbumHtml))
-              {
-                var ai = albumInfo.Get();
-                // because we are cleansing artist name during search it might no longer reflect the original
-                // one tagged against tracks.   Reset this
-                ai.AlbumArtist = strAlbumArtist;
-                ai.Album = strAlbum;
-                MusicDatabase.Instance.AddAlbumInfo(ai);
-                Log.Debug("Added AlbumInfo for: {0} - {1}",strAlbum, strAlbumArtist);
-              }
-            }
-          }          
+          Log.Debug("MusicInfoHandler: no unique MusicBrainz artist for album artist '{0}'{1}", strCleanAlbumArtist, ambiguous ? " (ambiguous)" : string.Empty);
+          Thread.Sleep(250);
+          continue;
         }
 
+        var albums = MusicBrainzGrabber.SearchAlbums(artistMatch.Id, strAlbum);
+        var exactAlbums = MusicBrainzGrabber.FilterExactAlbums(strAlbum, albums);
+        MusicBrainzAlbumMatch albumMatch = null;
+        if (exactAlbums.Count > 0)
+        {
+          albumMatch = exactAlbums[0];
+        }
+        else if (albums.Count == 1)
+        {
+          albumMatch = albums[0];
+        }
+        if (albumMatch == null)
+        {
+          Log.Debug("MusicInfoHandler: no unique MusicBrainz album for '{0} - {1}'", strAlbumArtist, strAlbum);
+          Thread.Sleep(250);
+          continue;
+        }
+
+        var ai = MusicBrainzGrabber.GetAlbumInfo(albumMatch.Id);
+        if (ai != null)
+        {
+          // because we are cleansing artist name during search it might no longer reflect the original
+          // one tagged against tracks.   Reset this
+          ai.Artist = strAlbumArtist;
+          ai.AlbumArtist = strAlbumArtist;
+          ai.Album = strAlbum;
+          MusicDatabase.Instance.AddAlbumInfo(ai);
+          Log.Debug("Added AlbumInfo for: {0} - {1} (MusicBrainz {2})", strAlbum, strAlbumArtist, albumMatch.Id);
+        }
         Thread.Sleep(250);
       }
-      Log.Info("Lookups complete");
+      Log.Info("MusicInfoHandler: album lookups complete");
     }
 
     #endregion

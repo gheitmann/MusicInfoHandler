@@ -47,7 +47,6 @@ namespace MusicInfoHandler
                                "EXCEPT " +
                                "select lower(strAlbum), lower(strArtist) from albumInfo order by 2,1";
     private const string AlbumRegExpPattern = @"<td class=""title primary_link"".*?<a href=""(?<albumURL>.*?)"" class=""title.*?"" data-tooltip="".*?"">(?<albumName>.*?)</a>";
-    private static readonly Regex AlbumURLRegEx = new Regex(AlbumRegExpPattern, RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
 
     [SkinControl((int)SkinControlIDs.LST_ITEMS)] protected GUIFacadeControl MissingItems = null;
 
@@ -381,42 +380,38 @@ namespace MusicInfoHandler
           dlgProgress.ShowProgressBar(true);
         }
 
-        var scraper = new AllmusicSiteScraper();
-        List<AllMusicArtistMatch> artists;
-
         var strCleanArtistName = artistName;
         if (_strippedPrefixes)
         {
           strCleanArtistName = UndoArtistPrefix(artistName);
         }
 
-        if (scraper.GetArtists(strCleanArtistName, out artists))
+        var artists = MusicBrainzGrabber.SearchArtists(strCleanArtistName);
+        if (artists.Count > 0)
         {
-          var selectedMatch = new AllMusicArtistMatch();
+          MusicBrainzArtistMatch selectedMatch = null;
           if (artists.Count == 1)
           { // only have single match so no need to ask user
             Log.Debug("Single Artist Match Found");
             selectedMatch = artists[0];
-            errorEncountered = false;
           }
           else
           {
             // need to get user to choose which one to use
-            Log.Debug("Muliple Artist Match Found ({0}) prompting user", artists.Count);
+            Log.Debug("Multiple Artist Match Found ({0}) prompting user", artists.Count);
             var pDlg = (GUIDialogSelect2)GUIWindowManager.GetWindow((int)GUIWindow.Window.WINDOW_DIALOG_SELECT2);
             if (null != pDlg)
             {
               pDlg.Reset();
               pDlg.SetHeading(GUILocalizeStrings.Get(1303));
-              foreach (var i in artists.Select(artistMatch => new GUIListItem
+              foreach (var match in artists)
               {
-                Label = artistMatch.Artist + " - " + artistMatch.Genre,
-                Label2 = artistMatch.YearsActive,
-                Path = artistMatch.ArtistUrl,
-                IconImage = artistMatch.ImageUrl
-              }))
-              {
-                pDlg.Add(i);
+                pDlg.Add(new GUIListItem
+                {
+                  Label = match.DisplayName,
+                  Label2 = match.Id,
+                  Path = match.Id
+                });
               }
               pDlg.DoModal(GetID);
 
@@ -424,6 +419,10 @@ namespace MusicInfoHandler
               var iSelectedMatch = pDlg.SelectedLabel;
               if (iSelectedMatch < 0)
               {
+                if (dlgProgress != null)
+                {
+                  dlgProgress.Close();
+                }
                 return;
               }
               selectedMatch = artists[iSelectedMatch];
@@ -441,28 +440,31 @@ namespace MusicInfoHandler
               dlgProgress.Progress();
             }
           }
-          string strHtml;
-          if (scraper.GetArtistHtml(selectedMatch, out strHtml))
+
+          if (selectedMatch != null)
           {
             if (null != dlgProgress)
             {
               dlgProgress.SetPercentage(60);
               dlgProgress.Progress();
             }
-            if (artistInfo.Parse(strHtml))
+
+            var scrapedArtist = MusicBrainzGrabber.GetArtistInfo(selectedMatch.Id);
+            if (scrapedArtist != null)
             {
               if (null != dlgProgress)
               {
                 dlgProgress.SetPercentage(80);
                 dlgProgress.Progress();
               }
+              artistInfo.Set(scrapedArtist);
               // because we are cleansing artist name during search it might no longer reflect the original
               // one tagged against tracks.   Reset this
               artistInfo.Artist = artistName;
               MusicDatabase.Instance.AddArtistInfo(artistInfo.Get());
 
-              //TODO: at this point we should loop over albums for this artist if there were multiple matches
               errorEncountered = false;
+              Log.Debug("Added ArtistInfo for: {0} (MusicBrainz {1})", artistName, selectedMatch.Id);
             }
           }
         }
@@ -523,7 +525,6 @@ namespace MusicInfoHandler
       var errorEncountered = true;
       var album = new AlbumInfo();
       var albumInfo = new MusicAlbumInfo();
-      var selectedMatch = new AllMusicArtistMatch();
       if (MusicDatabase.Instance.GetAlbumInfo(albumName, artistName, ref album))
       {
         // we already have album info in database so just use that
@@ -539,7 +540,7 @@ namespace MusicInfoHandler
           pDlgOK.SetHeading(703);
           pDlgOK.SetLine(1, 703);
           pDlgOK.SetLine(2, string.Empty);
-         
+
           pDlgOK.DoModal(GetID);
           return;
         }
@@ -557,45 +558,37 @@ namespace MusicInfoHandler
           dlgProgress.ShowProgressBar(true);
         }
 
-        var scraper = new AllmusicSiteScraper();
-        List<AllMusicArtistMatch> artists;
-
         var strCleanArtistName = artistName;
         if (_strippedPrefixes)
         {
           strCleanArtistName = UndoArtistPrefix(artistName);
         }
 
-        if (scraper.GetArtists(strCleanArtistName, out artists))
+        var artists = MusicBrainzGrabber.SearchArtists(strCleanArtistName);
+        if (artists.Count > 0)
         {
-          if (null != dlgProgress)
-          {
-            dlgProgress.SetPercentage(20);
-            dlgProgress.Progress();
-          }
+          MusicBrainzArtistMatch artistMatch = null;
           if (artists.Count == 1)
           {
-            selectedMatch = artists[0];
+            artistMatch = artists[0];
           }
           else
           {
             // need to get user to choose which one to use
-            Log.Debug("Muliple Artist Match Found ({0}) prompting user", artists.Count);
+            Log.Debug("Multiple Artist Match Found ({0}) prompting user", artists.Count);
             var pDlg = (GUIDialogSelect2)GUIWindowManager.GetWindow((int)GUIWindow.Window.WINDOW_DIALOG_SELECT2);
             if (null != pDlg)
             {
               pDlg.Reset();
               pDlg.SetHeading(GUILocalizeStrings.Get(1303));
-
-              foreach (var i in artists.Select(artistMatch => new GUIListItem
+              foreach (var match in artists)
               {
-                Label = artistMatch.Artist + " - " + artistMatch.Genre,
-                Label2 = artistMatch.YearsActive,
-                Path = artistMatch.ArtistUrl,
-                IconImage = artistMatch.ImageUrl
-              }))
-              {
-                pDlg.Add(i);
+                pDlg.Add(new GUIListItem
+                {
+                  Label = match.DisplayName,
+                  Label2 = match.Id,
+                  Path = match.Id
+                });
               }
               pDlg.DoModal(GetID);
 
@@ -603,9 +596,13 @@ namespace MusicInfoHandler
               var iSelectedMatch = pDlg.SelectedLabel;
               if (iSelectedMatch < 0)
               {
+                if (dlgProgress != null)
+                {
+                  dlgProgress.Close();
+                }
                 return;
               }
-              selectedMatch = artists[iSelectedMatch];
+              artistMatch = artists[iSelectedMatch];
             }
 
             if (null != dlgProgress)
@@ -621,76 +618,89 @@ namespace MusicInfoHandler
             }
           }
 
-          string strAlbumHtml;
-          if (scraper.GetAlbumHtml(albumName, selectedMatch.ArtistUrl, out strAlbumHtml))
+          if (artistMatch != null)
           {
             if (null != dlgProgress)
             {
-              dlgProgress.SetPercentage(60);
+              dlgProgress.SetPercentage(50);
               dlgProgress.Progress();
             }
-            if (albumInfo.Parse(strAlbumHtml))
+
+            var albumMatches = MusicBrainzGrabber.SearchAlbums(artistMatch.Id, albumName);
+            if (albumMatches.Count > 0)
             {
-              if (null != dlgProgress)
+              MusicBrainzAlbumMatch albumMatch = null;
+              if (albumMatches.Count == 1)
               {
-                dlgProgress.SetPercentage(80);
-                dlgProgress.Progress();
+                albumMatch = albumMatches[0];
               }
-              // because we are cleansing artist and album name during search it might no longer reflect the original
-              // one tagged against tracks.   Reset this
-              albumInfo.Artist = artistName;
-              albumInfo.Title = albumName;
-              MusicDatabase.Instance.AddAlbumInfo(albumInfo.Get());
-              errorEncountered = false;
-            }
-
-          }
-        }
-      }
-
-      if (errorEncountered)
-      {
-        if (null != dlgProgress)
-        {
-          dlgProgress.SetPercentage(90);
-          dlgProgress.Progress();
-        }
-
-        var albums = GetAlbumList(selectedMatch.ArtistUrl, albumName);
-        if (albums.Count > 0)
-        {
-          var pDlg = (GUIDialogSelect2) GUIWindowManager.GetWindow((int) GUIWindow.Window.WINDOW_DIALOG_SELECT2);
-          if (null != pDlg)
-          {
-            pDlg.Reset();
-            pDlg.SetHeading(GUILocalizeStrings.Get(181));
-            foreach (var i in albums.Select(albumMatch => new GUIListItem
+              else
               {
-                Label = albumMatch.AlbumName,
-                Path = albumMatch.AlbumName
-              }))
-            {
-              pDlg.Add(i);
-            } //TODO add a back option?
-            pDlg.DoModal(GetID);
-
-            // and wait till user selects one
-            var iSelectedMatch = pDlg.SelectedLabel;
-            if (iSelectedMatch >= 0)
-            {
-              string strHtml;
-              if (GetHtml(albums[iSelectedMatch].AlbumUrl, out strHtml))
-              {
-                if (albumInfo.Parse(strHtml))
+                // show the matching releases and let the user pick one
+                Log.Debug("Multiple Album Match Found ({0}) prompting user", albumMatches.Count);
+                var pDlgAlbum = (GUIDialogSelect2)GUIWindowManager.GetWindow((int)GUIWindow.Window.WINDOW_DIALOG_SELECT2);
+                if (null != pDlgAlbum)
                 {
+                  pDlgAlbum.Reset();
+                  pDlgAlbum.SetHeading(GUILocalizeStrings.Get(181));
+                  foreach (var match in albumMatches)
+                  {
+                    pDlgAlbum.Add(new GUIListItem
+                    {
+                      Label = match.DisplayName,
+                      Label2 = match.Id,
+                      Path = match.Id
+                    });
+                  }
+                  pDlgAlbum.DoModal(GetID);
+
+                  // and wait till user selects one
+                  var iSelectedAlbum = pDlgAlbum.SelectedLabel;
+                  if (iSelectedAlbum < 0)
+                  {
+                    return;
+                  }
+                  albumMatch = albumMatches[iSelectedAlbum];
+                }
+
+                if (null != dlgProgress)
+                {
+                  dlgProgress.Reset();
+                  dlgProgress.SetHeading(326);
+                  dlgProgress.SetLine(1, albumName);
+                  dlgProgress.SetLine(2, artistName);
+                  dlgProgress.SetPercentage(60);
+                  dlgProgress.StartModal(GetID);
+                  dlgProgress.ShowProgressBar(true);
+                  dlgProgress.Progress();
+                }
+              }
+
+              if (albumMatch != null)
+              {
+                if (null != dlgProgress)
+                {
+                  dlgProgress.SetPercentage(70);
+                  dlgProgress.Progress();
+                }
+
+                var scrapedAlbum = MusicBrainzGrabber.GetAlbumInfo(albumMatch.Id);
+                if (scrapedAlbum != null)
+                {
+                  if (null != dlgProgress)
+                  {
+                    dlgProgress.SetPercentage(80);
+                    dlgProgress.Progress();
+                  }
+                  albumInfo.Set(scrapedAlbum);
                   // because we are cleansing artist and album name during search it might no longer reflect the original
                   // one tagged against tracks.   Reset this
                   albumInfo.Artist = artistName;
                   albumInfo.Title = albumName;
                   MusicDatabase.Instance.AddAlbumInfo(albumInfo.Get());
                   errorEncountered = false;
+                  Log.Debug("Added AlbumInfo for: {0} - {1} (MusicBrainz {2})", albumName, artistName, albumMatch.Id);
                 }
-
               }
             }
           }
@@ -827,108 +837,6 @@ namespace MusicInfoHandler
       return aStrippedArtist;
     }
 
-
-    private static List<AlbumMatch> GetAlbumList(string strArtistUrl, string strAlbumName)
-    {
-      var fullUrl = strArtistUrl + "/overview/main#discography";
-
-      var albums = new List<AlbumMatch>();
-      string strHtml;
-      if (!GetHtml(fullUrl, out strHtml))
-      {
-        return albums;
-      }
-
-      for (var m = AlbumURLRegEx.Match(strHtml); m.Success; m = m.NextMatch())
-      {
-        var album = new AlbumMatch
-          {
-            AlbumName = System.Web.HttpUtility.HtmlDecode(m.Groups["albumName"].ToString()),
-            AlbumUrl = m.Groups["albumURL"].ToString(),
-            MatchScore = Levenshtein.Match(strAlbumName, m.Groups["albumName"].ToString())
-          };
-
-        albums.Add(album);
-      }
-
-      fullUrl = strArtistUrl + "/overview/compilations#discography";
-      if (!GetHtml(fullUrl, out strHtml))
-      {
-        return albums;
-      }
-
-      for (var m = AlbumURLRegEx.Match(strHtml); m.Success; m = m.NextMatch())
-      {
-        var album = new AlbumMatch
-        {
-
-          AlbumName = System.Web.HttpUtility.HtmlDecode(m.Groups["albumName"].ToString()),
-          AlbumUrl = m.Groups["albumURL"].ToString(),
-          MatchScore = Levenshtein.Match(strAlbumName, m.Groups["albumName"].ToString())
-        };
-
-        albums.Add(album);
-      }
-
-      var sortedAlbums = albums.OrderBy(x => x.MatchScore).ToList();
-
-      return sortedAlbums;
-    }
-
-    #region HTTP
-
-    private static bool GetHtml(string strURL, out string strHtml)
-    {
-      strHtml = string.Empty;
-      try
-      {
-        var x = (HttpWebRequest)WebRequest.Create(strURL);
-
-        x.ProtocolVersion = HttpVersion.Version10;
-        x.UserAgent = "Mozilla/5.0 (Windows NT 6.1; WOW64; rv:6.0) Gecko/20100101 Firefox/6.0";
-        x.ContentType = "text/html";
-        x.Timeout = 30000;
-        x.AllowAutoRedirect = false;
-
-        using (var y = (HttpWebResponse)x.GetResponse())
-        {
-          using (var z = y.GetResponseStream())
-          {
-            if (z == null)
-            {
-              x.Abort();
-              y.Close();
-              return false;
-            }
-            using (var sr = new StreamReader(z, Encoding.UTF8))
-            {
-              strHtml = sr.ReadToEnd();
-            }
-
-            z.Close();
-            x.Abort();
-            y.Close();
-          }
-        }
-      }
-      catch (Exception ex)
-      {
-        Log.Error("AMG Scraper: Error retrieving html for: {0}", strURL);
-        Log.Error(ex);
-        return false;
-      }
-
-      return true;
-    }
-
-    #endregion
-
-    private class AlbumMatch
-    {
-      public string AlbumName { get; set; }
-      public string AlbumUrl { get; set; }
-      public int MatchScore { get; set; }
-    }
 
   }
 }

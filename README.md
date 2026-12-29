@@ -7,8 +7,15 @@ AnyCPU, so the same DLL runs in both clients.
 
 ## Installation
 
-Ready-made package: `dist/MusicInfoHandler-2.0.0.5.mpe1` - install it from MediaPortal Configuration via
+Ready-made package: `dist/MusicInfoHandler-2.1.0.0.mpe1` - install it from MediaPortal Configuration via
 *Extensions -> File -> Install package*.
+
+The metadata lookup uses the MusicBrainz web service (`ws/2`). The former AllMusic
+scraper stopped working because allmusic.com blocks automated requests. Wikipedia
+(existing article links) supplies the artist biography and image, the Cover Art
+Archive supplies the album cover. Requests follow the MusicBrainz rate limit
+(one request per second), so a lookup can take a few seconds for artists with a
+large discography.
 
 ## Building
 

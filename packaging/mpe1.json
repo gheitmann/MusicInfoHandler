@@ -3,15 +3,15 @@
   "id": "f8a9b0c1-d2e3-4f4a-9b5c-6d7e8f9a0b1c",
   "version": [
     2,
+    1,
     0,
-    0,
-    5
+    0
   ],
   "author": "gheitmann",
   "homepage": "",
   "forum_page": "",
-  "description": "MusicInfoHandler plugin for MediaPortal 1.39.",
-  "release_date": "2026-12-25T00:00:00",
+  "description": "MusicInfoHandler plugin for MediaPortal 1.39 (MusicBrainz metadata lookup).",
+  "release_date": "2026-12-29T00:00:00",
   "files": [
     {
       "local": "packaging/payload/{034388e7-73fc-45cc-a8d8-b039744d91be}-MusicInfoHandler.dll",

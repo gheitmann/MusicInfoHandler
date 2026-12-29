@@ -58,6 +58,12 @@
     <Compile Include="MusicInfoHandlerGUI.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MusicInfoHandler\MusicInfoHandler.csproj">
+      <Project>{7B0D78E2-5717-4068-A297-4602D2534B90}</Project>
+      <Name>MusicInfoHandler</Name>
+    </ProjectReference>
+  </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
        Other similar extension points exist, see Microsoft.Common.targets.

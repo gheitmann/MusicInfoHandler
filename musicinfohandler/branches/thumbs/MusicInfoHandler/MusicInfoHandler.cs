@@ -91,7 +91,7 @@ namespace MusicInfoHandler
     public string Description()
     {
       return
-        "Scrape info from AllMusic.Com automatically";
+        "Lookup artist and album metadata from MusicBrainz";
     }
 
     /// <summary>
