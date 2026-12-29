@@ -7,7 +7,7 @@ AnyCPU, so the same DLL runs in both clients.
 
 ## Installation
 
-Ready-made package: `dist/MusicInfoHandler-2.1.0.0.mpe1` - install it from MediaPortal Configuration via
+Ready-made package: `dist/MusicInfoHandler-2.1.0.1.mpe1` - install it from MediaPortal Configuration via
 *Extensions -> File -> Install package*.
 
 The metadata lookup uses the MusicBrainz web service (`ws/2`). The former AllMusic
