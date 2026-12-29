@@ -19,7 +19,6 @@ using Action = MediaPortal.GUI.Library.Action;
 namespace MusicInfoHandler
 {
 
-  [PluginIcons("GUIRadioLastFM.BallonRadio.gif", "GUIRadioLastFM.BallonRadioDisabled.gif")]
   public class MusicInfoHandlerGUI : GUIWindow, ISetupForm
   {
 
@@ -42,11 +41,10 @@ namespace MusicInfoHandler
     private static bool _strippedPrefixes;
     private static string _artistPrefixes;
     private const string StrArtistSQL = "select distinct rtrim(strArtist) from artist where lower(strArtist) not in (select lower(strArtist) from artistinfo) order by 1";
-    private const string StrAlbumArtistSQL = "select distinct rtrim(strAlbumArtist) from albumartist where lower(rtrim(strAlbumArtist)) not in (select lower(strArtist) from artistinfo) and lower(strAlbumArtist) not like 'various artists'order by 1";
+    private const string StrAlbumArtistSQL = "select distinct rtrim(strAlbumArtist) from albumartist where lower(rtrim(strAlbumArtist)) not in (select lower(strArtist) from artistinfo) and lower(strAlbumArtist) not like 'various artists' order by 1";
     private const string StrAlbumSQL = "select distinct lower(strAlbum), rtrim(ltrim(lower(strAlbumArtist), '| '), ' |') from tracks " +
                                "EXCEPT " +
                                "select lower(strAlbum), lower(strArtist) from albumInfo order by 2,1";
-    private const string AlbumRegExpPattern = @"<td class=""title primary_link"".*?<a href=""(?<albumURL>.*?)"" class=""title.*?"" data-tooltip="".*?"">(?<albumName>.*?)</a>";
 
     [SkinControl((int)SkinControlIDs.LST_ITEMS)] protected GUIFacadeControl MissingItems = null;
 
@@ -288,9 +286,9 @@ namespace MusicInfoHandler
         MissingItems.Add(x);
         i++;
       }
-        
+
       GUIPropertyManager.SetProperty("#itemcount", i.ToString(CultureInfo.InvariantCulture));
-      GUIPropertyManager.SetProperty("Missing Artists", string.Empty);
+      GUIPropertyManager.SetProperty("#currentmodule", "Missing Artists");
     }
 
     private void LoadMissingAlbumArtists()
@@ -490,6 +488,7 @@ namespace MusicInfoHandler
           {
             MusicDatabase.Instance.DeleteArtistInfo(artistInfo.Artist);
             ShowArtistInfo(artistName);
+            return;
           }
         }
         if (_viewLevel == ViewLevel.Artist)
@@ -658,6 +657,10 @@ namespace MusicInfoHandler
                   var iSelectedAlbum = pDlgAlbum.SelectedLabel;
                   if (iSelectedAlbum < 0)
                   {
+                    if (null != dlgProgress)
+                    {
+                      dlgProgress.Close();
+                    }
                     return;
                   }
                   albumMatch = albumMatches[iSelectedAlbum];
@@ -799,7 +802,7 @@ namespace MusicInfoHandler
     #endregion
 
     /// <summary>
-    /// taken from audioscrobbler plugin code to reverse where prefix has been swapped 
+    /// taken from audioscrobbler plugin code to reverse where prefix has been swapped
     /// eg. The Beatles => Beatles, The or Die Toten Hosen => Toten Hosen ,Die
     /// and will change back to the artist name
     /// </summary>

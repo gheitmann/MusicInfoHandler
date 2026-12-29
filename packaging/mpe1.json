@@ -1,27 +1,27 @@
 {
   "name": "MusicInfoHandler",
-  "id": "f8a9b0c1-d2e3-4f4a-9b5c-6d7e8f9a0b1c",
+  "id": "03832736-21a5-4b34-9068-d3f2f361cc9e",
   "version": [
     2,
     1,
     0,
-    1
+    2
   ],
   "author": "gheitmann",
-  "homepage": "",
-  "forum_page": "",
+  "homepage": "https://github.com/gheitmann/MusicInfoHandler",
+  "forum_page": "https://forum.team-mediaportal.com/threads/musicinfo-handler.127760/",
   "description": "MusicInfoHandler plugin for MediaPortal 1.39 (MusicBrainz metadata lookup).",
   "release_date": "2026-12-29T00:00:00",
   "files": [
     {
       "local": "packaging/payload/{034388e7-73fc-45cc-a8d8-b039744d91be}-MusicInfoHandler.dll",
       "dest": "%Plugins%\\process\\MusicInfoHandler.dll",
-      "update": "OverwriteIfOlder"
+      "update": "AlwaysOverwrite"
     },
     {
       "local": "packaging/payload/{3f32d386-ee36-4f0a-b741-494c7966f27f}-MusicInfoHandlerGUI.dll",
       "dest": "%Plugins%\\Windows\\MusicInfoHandlerGUI.dll",
-      "update": "OverwriteIfOlder"
+      "update": "AlwaysOverwrite"
     }
   ]
 }

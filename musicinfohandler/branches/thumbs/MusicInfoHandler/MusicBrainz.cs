@@ -111,6 +111,9 @@ namespace MusicInfoHandler
     private const string UserAgent = "MediaPortal-MusicInfoHandler/2.1 ( https://forum.team-mediaportal.com )";
     private const int MaxRequestAttempts = 5;
     private const int RequestTimeoutMs = 15000;
+    private const int MinRequestIntervalMs = 1100;
+    private static readonly object RateLimitLock = new object();
+    private static DateTime _lastRequestUtc = DateTime.MinValue;
     private const int MaxReleaseGroupPages = 11;
     private const int MaxListEntries = 100;
 
@@ -571,11 +574,17 @@ namespace MusicInfoHandler
           continue;
         }
         string host = uri.Host.ToLowerInvariant();
-        if (host.StartsWith("de."))
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            (!host.EndsWith(".wikipedia.org", StringComparison.Ordinal) &&
+             !string.Equals(host, "wikipedia.org", StringComparison.Ordinal)))
+        {
+          continue;
+        }
+        if (host == "de.wikipedia.org")
         {
           preferred = resource;
         }
-        else if (host.StartsWith("en.") && english.Length == 0)
+        else if (host == "en.wikipedia.org" && english.Length == 0)
         {
           english = resource;
         }
@@ -1290,6 +1299,20 @@ namespace MusicInfoHandler
       error = string.Empty;
       for (int attempt = 1; attempt <= MaxRequestAttempts; attempt++)
       {
+        if (WebLookup.StopRequested)
+        {
+          error = "Stopped";
+          return null;
+        }
+        lock (RateLimitLock)
+        {
+          int wait = MinRequestIntervalMs - (int)(DateTime.UtcNow - _lastRequestUtc).TotalMilliseconds;
+          if (wait > 0)
+          {
+            Thread.Sleep(wait);
+          }
+          _lastRequestUtc = DateTime.UtcNow;
+        }
         HttpWebRequest request = null;
         try
         {
@@ -1299,7 +1322,6 @@ namespace MusicInfoHandler
           request.Timeout = RequestTimeoutMs;
           request.ReadWriteTimeout = RequestTimeoutMs;
           request.KeepAlive = false;
-          request.Proxy = null;
           request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
           using (var response = (HttpWebResponse)request.GetResponse())
           using (var stream = response.GetResponseStream())
@@ -1323,7 +1345,18 @@ namespace MusicInfoHandler
           {
             break;
           }
-          Thread.Sleep(attempt * 1000 + 250);
+          int backoff = attempt * 1000 + 250;
+          while (backoff > 0 && !WebLookup.StopRequested)
+          {
+            int step = Math.Min(100, backoff);
+            Thread.Sleep(step);
+            backoff -= step;
+          }
+          if (WebLookup.StopRequested)
+          {
+            error = "Stopped";
+            break;
+          }
         }
         catch (Exception ex)
         {

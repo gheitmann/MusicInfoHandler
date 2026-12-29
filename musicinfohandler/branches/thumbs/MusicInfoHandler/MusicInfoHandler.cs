@@ -5,20 +5,24 @@ using MediaPortal.GUI.Library;
 namespace MusicInfoHandler
 {
 
-  [PluginIcons("GUIRadioLastFM.BallonRadio.gif", "GUIRadioLastFM.BallonRadioDisabled.gif")]
   public class MusicInfoHandler : IPlugin, ISetupForm
   {
+
+    private WebLookup _webLookup;
 
     #region IPlugin members
 
     public void Start()
     {
       Log.Info("MusicInfoHandler: Starting");
-      var doWork = new WebLookup();
+      WebLookup.StopRequested = false;
+      _webLookup = new WebLookup();
     }
 
     public void Stop()
     {
+      WebLookup.Stop();
+      _webLookup = null;
       Log.Info("MusicInfoHandler: Stopped");
     }
 

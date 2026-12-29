@@ -22,4 +22,21 @@ jobs:
             echo "Unresolved merge markers found"
             exit 1
           fi
+          python3 -m py_compile tools/build_mpe1.py tools/verify_mpe1.py
+          python3 tools/verify_mpe1.py dist/MusicInfoHandler-2.1.0.2.mpe1
           echo "Repository validation passed"
+
+  build:
+    if: vars.MP_CLIENT_ROOT != ''
+    runs-on: [self-hosted, windows, mediaportal-test]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build process and GUI projects
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msbuild = 'C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\MSBuild\Current\Bin\MSBuild.exe'
+          & $msbuild musicinfohandler/branches/thumbs/MusicInfoHandlerGUI/MusicInfoHandlerGUI.csproj `
+            /t:Rebuild /nologo /v:m /p:Configuration=Release /p:Platform=AnyCPU `
+            /p:MediaPortalInstallPath="$env:MP_CLIENT_ROOT\"
+          python tools/verify_mpe1.py dist/MusicInfoHandler-2.1.0.2.mpe1

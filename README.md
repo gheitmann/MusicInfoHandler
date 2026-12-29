@@ -7,32 +7,41 @@ AnyCPU, so the same DLL runs in both clients.
 
 ## Installation
 
-Ready-made package: `dist/MusicInfoHandler-2.1.0.1.mpe1` - install it from MediaPortal Configuration via
-*Extensions -> File -> Install package*.
+Ready-made package: `dist/MusicInfoHandler-2.1.0.2.mpe1` - install it from MediaPortal Configuration via
+*Extensions -> File -> Install package*. It keeps the original extension ID, so it
+upgrades earlier `MusicInfoHandler` installations in place. The package ships only
+the plugin payload and no `%Skin%` files; verify it with `python tools/verify_mpe1.py dist/MusicInfoHandler-2.1.0.2.mpe1`.
 
 The metadata lookup uses the MusicBrainz web service (`ws/2`). The former AllMusic
 scraper stopped working because allmusic.com blocks automated requests. Wikipedia
 (existing article links) supplies the artist biography and image, the Cover Art
-Archive supplies the album cover. Requests follow the MusicBrainz rate limit
-(one request per second), so a lookup can take a few seconds for artists with a
-large discography.
+archive supplies the album cover. A global limiter spaces all outgoing requests at
+least 1.1 seconds apart to follow the MusicBrainz rate limit (one request per
+second), so a lookup can take a few seconds for artists with a large discography.
+Background lookups stop when the plugin is stopped.
 
 ## Building
 
 Requirements: Visual Studio Build Tools (MSBuild) and a MediaPortal 1.39
 installation (`C:\Program Files\Team MediaPortal\MediaPortal` for the 64-bit
-client, the x86 installation path for the 32-bit client).
+client, the x86 installation path for the 32-bit client). Both projects resolve
+their MediaPortal references through `/p:MediaPortalInstallPath` (default: the
+64-bit path above).
 
 ```
-msbuild musicinfohandler/branches/thumbs/MusicInfoHandler/MusicInfoHandler.csproj /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU ^
+msbuild musicinfohandler/branches/thumbs/MusicInfoHandlerGUI/MusicInfoHandlerGUI.csproj /t:Rebuild ^
+  /p:Configuration=Release /p:Platform=AnyCPU ^
   /p:MediaPortalInstallPath="C:\Program Files\Team MediaPortal\MediaPortal\"
 ```
+
+Building the GUI project also builds the referenced process project. To package:
+`python tools/build_mpe1.py --config packaging/mpe1.json --output dist/MusicInfoHandler-2.1.0.2.mpe1`.
 
 ## Status
 
 * process and GUI projects build against MediaPortal 1.39 (Release) with 0 errors
 * window 1599 opens and renders Missing Artists / Missing Album Artists / Missing Albums in the MediaPortal 1.39 Titan test client
-* package passes release preflight and portable client smoke test
+* package passes `tools/verify_mpe1.py` (structure, SHA256 sidecar, AnyCPU payload, sections)
 
 Origin and licence: see `NOTICE.md`.
 

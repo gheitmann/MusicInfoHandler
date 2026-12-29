@@ -34,7 +34,12 @@ def file_entry(package_id, item, repo_root):
     }
 
 
-def xml_entry(entry):
+def xml_entry(entry, repo_root):
+    local = entry["local"]
+    try:
+        local_display = local.relative_to(repo_root).as_posix()
+    except ValueError:
+        local_display = str(local)
     return (
         '            <FileItem InstallType="%s" SystemFile="false" Modified="false">\n'
         "              <Param1>%s</Param1>\n"
@@ -47,7 +52,7 @@ def xml_entry(entry):
             entry["install_type"],
             escape(str(entry["param"])),
             entry["update"],
-            escape(str(entry["local"])),
+            escape(local_display),
             escape(entry["zip_name"]),
             escape(entry["destination"]),
         )
@@ -60,19 +65,15 @@ def build(config_path, output_path):
     repo_root = config_file.parent.parent
     package_id = config["id"]
     entries = [file_entry(package_id, item, repo_root) for item in config["files"]]
-    entries_xml = "".join(xml_entry(entry) for entry in entries)
-    # <Sections> ist Pflicht: ohne Wizard-Seiten schliesst der Installer nach "Ja"
-    # ohne Fehlermeldung und kopiert nichts. Vorlage aus einem bewaehrten Paket.
-    sections_donor = pathlib.Path(r"C:\OpenCode\mp-tools\templates\sections.xml")
-    if sections_donor.exists():
-        sections_xml = sections_donor.read_text(encoding="utf-8").strip()
-        # Vorlage kann den <Sections>-Rahmen mitbringen — hier nur den Inhalt einsetzen
-        if sections_xml.startswith("<Sections>"):
-            sections_xml = sections_xml[len("<Sections>"):].strip()
-        if sections_xml.endswith("</Sections>"):
-            sections_xml = sections_xml[:-len("</Sections>")].strip()
-    else:
-        sections_xml = "<Items />"
+    entries_xml = "".join(xml_entry(entry, repo_root) for entry in entries)
+    # Sections are required: an empty <Sections><Items /></Sections> makes the
+    # Extension Installer wizard finish without copying any payload files.
+    sections_file = pathlib.Path(__file__).resolve().parent / "sections.xml"
+    sections_xml = sections_file.read_text(encoding="utf-8").strip()
+    if sections_xml.startswith("<Sections>"):
+        sections_xml = sections_xml[len("<Sections>"):].strip()
+    if sections_xml.endswith("</Sections>"):
+        sections_xml = sections_xml[:-len("</Sections>")].strip()
     version = config["version"]
     homepage = config["homepage"]
 
