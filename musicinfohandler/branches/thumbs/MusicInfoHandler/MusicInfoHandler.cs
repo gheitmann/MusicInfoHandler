@@ -15,7 +15,6 @@ namespace MusicInfoHandler
     public void Start()
     {
       Log.Info("MusicInfoHandler: Starting");
-      WebLookup.StopRequested = false;
       _webLookup = new WebLookup();
     }
 

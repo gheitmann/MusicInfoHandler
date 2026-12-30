@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Threading;
 using MediaPortal.GUI.Library;
 using MediaPortal.Music.Database;
@@ -14,18 +15,96 @@ namespace MusicInfoHandler
 
     #region variables
 
+    private const int ThreadJoinTimeoutMs = 5000;
+
     private readonly SQLiteResultSet _artistResults;
     private readonly SQLiteResultSet _albumResults;
     private static bool _strippedPrefixes;
     private static string _artistPrefixes;
-    public static volatile bool StopRequested;
+    private static WebLookup _activeLookup;
+    private readonly object _requestsLock = new object();
+    private readonly List<HttpWebRequest> _activeRequests = new List<HttpWebRequest>();
+    private Thread _threadAlbum;
+    private Thread _threadArtist;
 
+    /// <summary>Per-instance stop flag; stopping the process plugin never blocks GUI lookups.</summary>
+    public volatile bool StopRequested;
+
+    /// <summary>Stops the active background lookup instance and waits for its workers.</summary>
     public static void Stop()
     {
-      StopRequested = true;
+      WebLookup active = Interlocked.Exchange(ref _activeLookup, null);
+      if (active == null)
+      {
+        return;
+      }
+      active.StopRequested = true;
+      active.AbortActiveRequests();
+      active.JoinThreads();
     }
 
-    private static void SleepIfRunning(int milliseconds)
+    internal void RegisterRequest(HttpWebRequest request)
+    {
+      lock (_requestsLock)
+      {
+        if (StopRequested)
+        {
+          request.Abort();
+        }
+        else
+        {
+          _activeRequests.Add(request);
+        }
+      }
+    }
+
+    internal void UnregisterRequest(HttpWebRequest request)
+    {
+      lock (_requestsLock)
+      {
+        _activeRequests.Remove(request);
+      }
+    }
+
+    private void AbortActiveRequests()
+    {
+      lock (_requestsLock)
+      {
+        foreach (HttpWebRequest request in _activeRequests)
+        {
+          try
+          {
+            request.Abort();
+          }
+          catch (Exception ex)
+          {
+            Log.Debug("MusicInfoHandler: failed to abort request: {0}", ex.Message);
+          }
+        }
+      }
+    }
+
+    private static void JoinThread(Thread thread)
+    {
+      if (thread != null && thread.IsAlive && thread != Thread.CurrentThread)
+      {
+        try
+        {
+          thread.Join(ThreadJoinTimeoutMs);
+        }
+        catch (ThreadStateException)
+        {
+        }
+      }
+    }
+
+    private void JoinThreads()
+    {
+      JoinThread(_threadAlbum);
+      JoinThread(_threadArtist);
+    }
+
+    private void SleepIfRunning(int milliseconds)
     {
       while (milliseconds > 0 && !StopRequested)
       {
@@ -63,8 +142,9 @@ namespace MusicInfoHandler
       }
       else
       {
-        var threadAlbum = new Thread(ProcessAlbums) {Name = "MusicInfoHandler: Album"};
-        threadAlbum.Start();
+        _activeLookup = this;
+        _threadAlbum = new Thread(ProcessAlbums) {Name = "MusicInfoHandler: Album"};
+        _threadAlbum.Start();
       }
 
       _artistResults = MusicDatabase.DirectExecute(StrArtistSQL);
@@ -74,8 +154,9 @@ namespace MusicInfoHandler
       }
       else
       {
-        var threadArtist = new Thread(ProcessArtists) {Name = "MusicInfoHandler: Artist"};
-        threadArtist.Start();
+        _activeLookup = this;
+        _threadArtist = new Thread(ProcessArtists) {Name = "MusicInfoHandler: Artist"};
+        _threadArtist.Start();
       }
     }
 
@@ -128,6 +209,7 @@ namespace MusicInfoHandler
     /// </summary>
     private void ProcessArtists()
     {
+      MusicBrainzGrabber.CurrentLookup = this;
       foreach (var strArtist in _artistResults.Rows.Select(row => row.fields[0]).Where(strArtist => !string.IsNullOrEmpty(strArtist.Trim())).Where(strArtist => strArtist.ToLower() != "unknown" && strArtist.ToLower() != "various" && strArtist.ToLower() != "various artists"))
       {
         if (StopRequested)
@@ -170,6 +252,7 @@ namespace MusicInfoHandler
           Log.Error("MusicInfoHandler: artist lookup failed for '{0}': {1}", strArtist, ex.Message);
         }
       }
+      MusicBrainzGrabber.CurrentLookup = null;
       Log.Info("MusicInfoHandler: artist lookups complete");
     }
 
@@ -179,6 +262,7 @@ namespace MusicInfoHandler
     /// </summary>
     private void ProcessAlbums()
     {
+      MusicBrainzGrabber.CurrentLookup = this;
       foreach (var row in _albumResults.Rows)
       {
         if (StopRequested)
@@ -255,6 +339,7 @@ namespace MusicInfoHandler
           Log.Error("MusicInfoHandler: album lookup failed for row '{0}': {1}", string.Join(" - ", row.fields), ex.Message);
         }
       }
+      MusicBrainzGrabber.CurrentLookup = null;
       Log.Info("MusicInfoHandler: album lookups complete");
     }
 

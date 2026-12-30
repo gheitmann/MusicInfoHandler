@@ -114,6 +114,8 @@ namespace MusicInfoHandler
     private const int MinRequestIntervalMs = 1100;
     private static readonly object RateLimitLock = new object();
     private static DateTime _lastRequestUtc = DateTime.MinValue;
+    // Set only on background lookup threads; GUI lookups keep this null and are never stopped.
+    [ThreadStatic] internal static WebLookup CurrentLookup;
     private const int MaxReleaseGroupPages = 11;
     private const int MaxListEntries = 100;
 
@@ -1297,9 +1299,10 @@ namespace MusicInfoHandler
     private static string HttpGet(string url, out string error)
     {
       error = string.Empty;
+      WebLookup lookup = CurrentLookup;
       for (int attempt = 1; attempt <= MaxRequestAttempts; attempt++)
       {
-        if (WebLookup.StopRequested)
+        if (lookup != null && lookup.StopRequested)
         {
           error = "Stopped";
           return null;
@@ -1307,9 +1310,16 @@ namespace MusicInfoHandler
         lock (RateLimitLock)
         {
           int wait = MinRequestIntervalMs - (int)(DateTime.UtcNow - _lastRequestUtc).TotalMilliseconds;
-          if (wait > 0)
+          while (wait > 0 && (lookup == null || !lookup.StopRequested))
           {
-            Thread.Sleep(wait);
+            int step = Math.Min(100, wait);
+            Thread.Sleep(step);
+            wait -= step;
+          }
+          if (lookup != null && lookup.StopRequested)
+          {
+            error = "Stopped";
+            return null;
           }
           _lastRequestUtc = DateTime.UtcNow;
         }
@@ -1323,6 +1333,10 @@ namespace MusicInfoHandler
           request.ReadWriteTimeout = RequestTimeoutMs;
           request.KeepAlive = false;
           request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+          if (lookup != null)
+          {
+            lookup.RegisterRequest(request);
+          }
           using (var response = (HttpWebResponse)request.GetResponse())
           using (var stream = response.GetResponseStream())
           using (var reader = new StreamReader(stream, Encoding.UTF8))
@@ -1332,6 +1346,11 @@ namespace MusicInfoHandler
         }
         catch (WebException ex)
         {
+          if (lookup != null && lookup.StopRequested)
+          {
+            error = "Stopped";
+            break;
+          }
           var response = ex.Response as HttpWebResponse;
           int status = response == null ? 0 : (int)response.StatusCode;
           if (response != null)
@@ -1346,13 +1365,13 @@ namespace MusicInfoHandler
             break;
           }
           int backoff = attempt * 1000 + 250;
-          while (backoff > 0 && !WebLookup.StopRequested)
+          while (backoff > 0 && (lookup == null || !lookup.StopRequested))
           {
             int step = Math.Min(100, backoff);
             Thread.Sleep(step);
             backoff -= step;
           }
-          if (WebLookup.StopRequested)
+          if (lookup != null && lookup.StopRequested)
           {
             error = "Stopped";
             break;
@@ -1360,9 +1379,21 @@ namespace MusicInfoHandler
         }
         catch (Exception ex)
         {
+          if (lookup != null && lookup.StopRequested)
+          {
+            error = "Stopped";
+            break;
+          }
           error = ex.Message;
           Log.Debug("MusicInfoHandler: MusicBrainz request failed: {0}", error);
           break;
+        }
+        finally
+        {
+          if (request != null && lookup != null)
+          {
+            lookup.UnregisterRequest(request);
+          }
         }
       }
       return null;
