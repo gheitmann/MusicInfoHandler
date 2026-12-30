@@ -115,9 +115,10 @@ namespace MusicInfoHandler
     }
 
     private const string StrArtistSQL = "select strArtist from artist where lower(strArtist) not in (select lower(strArtist) from artistinfo)";
-    private const string StrAlbumSQL = "select distinct lower(strAlbum), rtrim(ltrim(lower(strAlbumArtist), '| '), ' |') from tracks " +
-                               "EXCEPT " +
-                               "select lower(strAlbum), lower(strArtist) from albumInfo";
+    private const string StrAlbumSQL = "select rtrim(t.strAlbum), rtrim(ltrim(t.strAlbumArtist, '| '), ' |') from tracks t " +
+                               "where not exists (select 1 from albumInfo a where lower(rtrim(a.strAlbum)) = lower(rtrim(t.strAlbum)) " +
+                               "and lower(rtrim(a.strArtist)) = lower(rtrim(ltrim(t.strAlbumArtist, '| '), ' |'))) " +
+                               "group by lower(rtrim(t.strAlbum)), lower(rtrim(ltrim(t.strAlbumArtist, '| '), ' |')) order by 2,1";
 
     #endregion
 

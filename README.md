@@ -7,10 +7,10 @@ AnyCPU, so the same DLL runs in both clients.
 
 ## Installation
 
-Ready-made package: `dist/MusicInfoHandler-2.1.0.2.mpe1` - install it from MediaPortal Configuration via
+Ready-made package: `dist/MusicInfoHandler-2.1.0.3.mpe1` - install it from MediaPortal Configuration via
 *Extensions -> File -> Install package*. It keeps the original extension ID, so it
 upgrades earlier `MusicInfoHandler` installations in place. The package ships only
-the plugin payload and no `%Skin%` files; verify it with `python tools/verify_mpe1.py dist/MusicInfoHandler-2.1.0.2.mpe1`.
+the plugin payload and no `%Skin%` files; verify it with `python tools/verify_mpe1.py dist/MusicInfoHandler-2.1.0.3.mpe1`.
 
 The metadata lookup uses the MusicBrainz web service (`ws/2`). The former AllMusic
 scraper stopped working because allmusic.com blocks automated requests. Wikipedia
@@ -35,7 +35,7 @@ msbuild musicinfohandler/branches/thumbs/MusicInfoHandlerGUI/MusicInfoHandlerGUI
 ```
 
 Building the GUI project also builds the referenced process project. To package:
-`python tools/build_mpe1.py --config packaging/mpe1.json --output dist/MusicInfoHandler-2.1.0.2.mpe1`.
+`python tools/build_mpe1.py --config packaging/mpe1.json --output dist/MusicInfoHandler-2.1.0.3.mpe1`.
 
 ## Status
 

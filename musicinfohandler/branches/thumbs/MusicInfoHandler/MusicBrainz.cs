@@ -109,7 +109,8 @@ namespace MusicInfoHandler
   {
     private const string BaseUrl = "https://musicbrainz.org/ws/2/";
     private const string UserAgent = "MediaPortal-MusicInfoHandler/2.1 ( https://forum.team-mediaportal.com )";
-    private const int MaxRequestAttempts = 5;
+    private const int MaxRequestAttempts = 15;
+    private const int RetryBudgetMs = 45000;
     private const int RequestTimeoutMs = 15000;
     private const int MinRequestIntervalMs = 1100;
     private static readonly object RateLimitLock = new object();
@@ -118,6 +119,7 @@ namespace MusicInfoHandler
     [ThreadStatic] internal static WebLookup CurrentLookup;
     private const int MaxReleaseGroupPages = 11;
     private const int MaxListEntries = 100;
+    private const int MaxWikiImageWidth = 4096;
 
     private static readonly object ResolveLock = new object();
     private static readonly Dictionary<string, MusicBrainzArtistMatch> ResolvedArtists =
@@ -558,6 +560,7 @@ namespace MusicInfoHandler
     {
       string preferred = string.Empty;
       string english = string.Empty;
+      string other = string.Empty;
       foreach (var relation in GetObjects(artist, "relations"))
       {
         if (!string.Equals(GetText(relation, "type"), "wikipedia", StringComparison.OrdinalIgnoreCase))
@@ -582,16 +585,25 @@ namespace MusicInfoHandler
         {
           continue;
         }
-        if (host == "de.wikipedia.org")
+        string[] labels = host.Split('.');
+        if (labels.Length != 3 || labels[1] != "wikipedia" || labels[2] != "org")
+        {
+          continue;
+        }
+        if (labels[0] == "de")
         {
           preferred = resource;
         }
-        else if (host == "en.wikipedia.org" && english.Length == 0)
+        else if (labels[0] == "en" && english.Length == 0)
         {
           english = resource;
         }
+        else if (labels[0] != "de" && labels[0] != "en" && other.Length == 0)
+        {
+          other = resource;
+        }
       }
-      string wikiUrl = preferred.Length > 0 ? preferred : english;
+      string wikiUrl = preferred.Length > 0 ? preferred : (english.Length > 0 ? english : other);
       if (wikiUrl.Length == 0)
       {
         return null;
@@ -624,7 +636,7 @@ namespace MusicInfoHandler
         string image = string.Empty;
         var original = GetObject(root, "originalimage");
         double width = GetNumber(original, "width");
-        if (original != null && width > 0 && width <= 1200)
+        if (original != null && width > 0 && width <= MaxWikiImageWidth)
         {
           image = GetText(original, "source");
         }
@@ -646,6 +658,7 @@ namespace MusicInfoHandler
     {
       var groups = new List<MusicBrainzAlbumMatch>();
       const int pageSize = 100;
+      int total = 0;
       for (int page = 0; page < MaxReleaseGroupPages; page++)
       {
         string url = BaseUrl + "release-group?artist=" + Uri.EscapeDataString(artistMbid) +
@@ -659,7 +672,6 @@ namespace MusicInfoHandler
           break;
         }
         int count;
-        int total;
         try
         {
           var root = ParseJsonObject(json);
@@ -683,6 +695,11 @@ namespace MusicInfoHandler
         if (total > 0 && (page + 1) * pageSize >= total)
         {
           break;
+        }
+        if (page == MaxReleaseGroupPages - 1 && (total <= 0 || (page + 1) * pageSize < total))
+        {
+          Log.Warn("MusicInfoHandler: MusicBrainz release groups for {0} capped at {1} pages ({2} entries, reported total {3}); discography may be incomplete",
+                   artistMbid, MaxReleaseGroupPages, groups.Count, total);
         }
       }
       Log.Debug("MusicInfoHandler: MusicBrainz release groups for {0}: {1}", artistMbid, groups.Count);
@@ -842,9 +859,16 @@ namespace MusicInfoHandler
       try
       {
         var root = ParseJsonObject(json);
-        foreach (var item in GetObjects(root, "releases"))
+        var items = GetObjects(root, "releases");
+        foreach (var item in items)
         {
           releases.Add(item);
+        }
+        int total = (int)GetNumber(root, "release-count");
+        if (items.Count >= 100 && (total <= 0 || total > releases.Count))
+        {
+          Log.Warn("MusicInfoHandler: MusicBrainz release browse for {0} capped at first {1} releases (reported total {2}); later releases are not inspected",
+                   releaseGroupMbid, releases.Count, total);
         }
       }
       catch (Exception ex)
@@ -1249,9 +1273,26 @@ namespace MusicInfoHandler
       return list;
     }
 
+    /// <summary>
+    /// Escapes Lucene special characters so artist and release-group phrases are matched literally.
+    /// </summary>
     private static string EscapePhrase(string value)
     {
-      return value.Replace("\\", "\\\\").Replace("\"", "\\\"");
+      if (string.IsNullOrEmpty(value))
+      {
+        return string.Empty;
+      }
+      const string special = "\\\"+-/:*?~!^()[]{}";
+      var sb = new StringBuilder(value.Length);
+      foreach (char c in value)
+      {
+        if (special.IndexOf(c) >= 0)
+        {
+          sb.Append('\\');
+        }
+        sb.Append(c);
+      }
+      return sb.ToString();
     }
 
     /// <summary>
@@ -1300,6 +1341,7 @@ namespace MusicInfoHandler
     {
       error = string.Empty;
       WebLookup lookup = CurrentLookup;
+      DateTime startedUtc = DateTime.UtcNow;
       for (int attempt = 1; attempt <= MaxRequestAttempts; attempt++)
       {
         if (lookup != null && lookup.StopRequested)
@@ -1353,18 +1395,27 @@ namespace MusicInfoHandler
           }
           var response = ex.Response as HttpWebResponse;
           int status = response == null ? 0 : (int)response.StatusCode;
+          int retryAfterSeconds = 0;
           if (response != null)
           {
+            string retryAfter = response.Headers["Retry-After"];
+            int.TryParse(retryAfter, NumberStyles.Integer, CultureInfo.InvariantCulture, out retryAfterSeconds);
             response.Close();
           }
           error = status > 0 ? "HTTP " + status.ToString(CultureInfo.InvariantCulture) : ex.Status.ToString();
           bool retryable = status == 0 || status == 408 || status == 429 || status == 500 || status == 503 || status == 504;
           Log.Debug("MusicInfoHandler: MusicBrainz request attempt {0}/{1} failed ({2})", attempt, MaxRequestAttempts, error);
-          if (!retryable || attempt == MaxRequestAttempts)
+          int elapsedMs = (int)(DateTime.UtcNow - startedUtc).TotalMilliseconds;
+          if (!retryable || attempt == MaxRequestAttempts || elapsedMs >= RetryBudgetMs)
           {
             break;
           }
-          int backoff = attempt * 1000 + 250;
+          // MusicBrainz answers busy search requests with 503 and Retry-After: 1 while it sheds load.
+          int backoff = retryAfterSeconds > 0 ? retryAfterSeconds * 1000 + 250 : attempt * 1000 + 250;
+          if (backoff > 5000)
+          {
+            backoff = 5000;
+          }
           while (backoff > 0 && (lookup == null || !lookup.StopRequested))
           {
             int step = Math.Min(100, backoff);

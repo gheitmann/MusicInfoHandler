@@ -5,13 +5,13 @@
     2,
     1,
     0,
-    2
+    3
   ],
   "author": "gheitmann",
   "homepage": "https://github.com/gheitmann/MusicInfoHandler",
   "forum_page": "https://forum.team-mediaportal.com/threads/musicinfo-handler.127760/",
   "description": "MusicInfoHandler plugin for MediaPortal 1.39 (MusicBrainz metadata lookup).",
-  "release_date": "2026-12-29T00:00:00",
+  "release_date": "2026-12-30T00:00:00",
   "files": [
     {
       "local": "packaging/payload/{034388e7-73fc-45cc-a8d8-b039744d91be}-MusicInfoHandler.dll",

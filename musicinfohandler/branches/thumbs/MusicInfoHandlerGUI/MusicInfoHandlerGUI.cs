@@ -42,9 +42,10 @@ namespace MusicInfoHandler
     private static string _artistPrefixes;
     private const string StrArtistSQL = "select distinct rtrim(strArtist) from artist where lower(strArtist) not in (select lower(strArtist) from artistinfo) order by 1";
     private const string StrAlbumArtistSQL = "select distinct rtrim(strAlbumArtist) from albumartist where lower(rtrim(strAlbumArtist)) not in (select lower(strArtist) from artistinfo) and lower(strAlbumArtist) not like 'various artists' order by 1";
-    private const string StrAlbumSQL = "select distinct lower(strAlbum), rtrim(ltrim(lower(strAlbumArtist), '| '), ' |') from tracks " +
-                               "EXCEPT " +
-                               "select lower(strAlbum), lower(strArtist) from albumInfo order by 2,1";
+    private const string StrAlbumSQL = "select rtrim(t.strAlbum), rtrim(ltrim(t.strAlbumArtist, '| '), ' |') from tracks t " +
+                               "where not exists (select 1 from albumInfo a where lower(rtrim(a.strAlbum)) = lower(rtrim(t.strAlbum)) " +
+                               "and lower(rtrim(a.strArtist)) = lower(rtrim(ltrim(t.strAlbumArtist, '| '), ' |'))) " +
+                               "group by lower(rtrim(t.strAlbum)), lower(rtrim(ltrim(t.strAlbumArtist, '| '), ' |')) order by 2,1";
 
     [SkinControl((int)SkinControlIDs.LST_ITEMS)] protected GUIFacadeControl MissingItems = null;
 
