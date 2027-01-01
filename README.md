@@ -1,5 +1,13 @@
 # MusicInfoHandler
 
+## Original project
+
+- Original repository: https://code.google.com/archive/p/musicinfohandler/
+- Original author(s): jameson_uk
+- Licence: No licence file was found in the original repository; the original code and this port are distributed as a non-commercial open-source project with the rights holder's permission.
+- This repository is an unofficial MediaPortal 1.39 port maintained by the
+  Mediaportal-Plugin-Team. All credit for the original work remains with its authors.
+
 MusicInfoHandler metadata lookup plugin for MediaPortal 1.39 (x86 and x64).
 
 Ported to **MediaPortal 1.39** and built for **x86 and x64**. The plugin assembly is
